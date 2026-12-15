@@ -1,0 +1,349 @@
+{
+  "project": "TARIF",
+  "version": "2.0-design",
+  "date": "2026-12-16",
+  "status": "Cache builders and rule-based diagnostic implemented. Synthetic cache validation only. Model architecture and evaluation are proposed.",
+  "custom_risk": {
+    "entry_point": "v2_risk.py",
+    "input": "One time-ordered history per split from Windows reduced Parquet, before sampling. Use complete prior history within the split. Recompute at the same snapshot for evaluation. Flag partial history when testing on shards.",
+    "legacy": {
+      "weights": {
+        "unverified": 3,
+        "zero_helpful": 2,
+        "user_outlier": 2,
+        "product_burst": 2,
+        "extreme_rating": 1,
+        "sentiment_mismatch": 2
+      },
+      "maximum": 12,
+      "verified_override": true,
+      "threshold_source": "Windows V1 train-only 95th percentiles, both 2. Use the original risk cache features for the comparator."
+    },
+    "weights": {
+      "unverified": 2,
+      "zero_helpful": 1,
+      "user_outlier": 2,
+      "rapid_posting": 2,
+      "reviewer_bias": 2,
+      "behavior_shift": 2,
+      "product_burst": 2,
+      "burst_acceleration": 1,
+      "product_deviation": 1,
+      "extreme_rating": 1,
+      "sentiment_mismatch": 2,
+      "low_information": 1,
+      "title_contradiction": 1,
+      "cross_product_reuse": 3,
+      "cross_author_copy": 3,
+      "near_duplicate": 3,
+      "reviewer_cluster": 3,
+      "repeated_sync": 3
+    },
+    "thresholds": {
+      "user_reviews_30d": 10,
+      "user_reviews_1h": 3,
+      "product_reviews_1d": 5,
+      "daily_rate_multiplier": 4,
+      "minimum_copy_chars": 100,
+      "context_gap_stars": 2,
+      "context_min_confidence": 0.8,
+      "minimum_prior_reviews": 10,
+      "dominant_share": 0.9,
+      "shift_gap": 2,
+      "product_gap": 2,
+      "minimum_product_history": 20,
+      "minimum_vote_age_days": 30,
+      "max_generic_words": 5,
+      "similarity": 0.9,
+      "peer_window_hours": 24,
+      "cluster_peers": 2,
+      "sync_prior_products": 2
+    },
+    "caps": {
+      "trust": 3,
+      "user": 4,
+      "product": 3,
+      "content": 3,
+      "copy": 6
+    },
+    "maximum": 19,
+    "verified_multiplier": 1,
+    "half_life_days": 365,
+    "snapshot_utc": "2023-09-13",
+    "semantics": "Priorities 1 low, 2 moderate, 3 high. Sum positive points per family, cap each, then divide by 19. Missing evidence contributes no points and retains a null flag. Report availability. No verification discount, forced zero, fitted probability or risk bands. Recency is a separate 365-day half-life loss weight.",
+    "availability": "Event-time scoring excludes current snapshot helpful_vote. Optional delayed scoring accepts asof_helpful_vote and vote_age_days only after 30 days of observed exposure. Require external as-of provenance. Use full available earlier history within split for exact reuse. For bounded diagnostics disclose lookback. Exclude ties.",
+    "validation": "Treat all new weights, caps, gates and thresholds as hypotheses. Vary one family at a time on product-disjoint validation. Check high-volume legitimate products, prolific users, copied templates, verified status, language, rating and cold-start slices. Select for precision at fixed review budget with coverage and calibration safeguards. Freeze before test. Never feed rule points or direct label ingredients to a student evaluated against this rule.",
+    "previous_diagnostic": {
+      "weights": {
+        "unverified": 3,
+        "zero_helpful": 2,
+        "user_outlier": 2,
+        "product_burst": 2,
+        "extreme_rating": 1,
+        "sentiment_mismatch": 2,
+        "rapid_posting": 1,
+        "cross_product_reuse": 3,
+        "cross_author_copy": 3,
+        "burst_acceleration": 1
+      },
+      "caps": {
+        "user": 2.5,
+        "product": 2.5,
+        "copy": 3
+      },
+      "maximum": 12,
+      "verified_multiplier": 0.65
+    },
+    "families": {
+      "trust": [
+        "unverified",
+        "zero_helpful"
+      ],
+      "user": [
+        "user_outlier",
+        "rapid_posting",
+        "reviewer_bias",
+        "behavior_shift"
+      ],
+      "product": [
+        "product_burst",
+        "burst_acceleration",
+        "product_deviation"
+      ],
+      "content": [
+        "extreme_rating",
+        "sentiment_mismatch",
+        "low_information",
+        "title_contradiction"
+      ],
+      "copy": [
+        "cross_product_reuse",
+        "cross_author_copy",
+        "near_duplicate",
+        "reviewer_cluster",
+        "repeated_sync"
+      ]
+    },
+    "ownership": {
+      "rule_engine": "Owns all 18 point weights and five caps. The FT-Transformer never assigned the manual V1 weights.",
+      "DeBERTa": "Supplies expected_stars and context_confidence for mismatch, plus title_expected_stars, body_expected_stars and their title_confidence and body_confidence for contradiction. Use calibrated out-of-fold predictions from separately validated text views. No predictions means abstain.",
+      "FT-Transformer": "Future learned fusion of behavioral, trust and content features. All coefficients are learned separately. Treat manual score as an independent comparator. Require non-circular supervision before using these features to predict authenticity.",
+      "text_and_graph": "Low information, text reuse, near duplicates and reviewer links use deterministic text and event history. No embedding model required."
+    },
+    "definitions": {
+      "trust": "Confirmed unverified flag only. Zero votes require mature exposure.",
+      "user": "Prior 30 days for volume, 1 hour for velocity. Prior 90 days for rating history. Bias requires repeated 1s or repeated 5s at or above the dominant share. Shift uses the gap from the prior mean.",
+      "product": "Previous 24 hours versus mean daily rate over the preceding 29 days, floored at one per day. Deviation uses the previous 30-day mean with minimum support.",
+      "content": "1 or 5 stars. Absolute calibrated expected-star gap from rating, or opposite title/body polarities (<=2 vs >=4) subject to confidence gates. Generic English phrase list with a length gate. Missing or unsupported evidence stays unknown.",
+      "copy": "Exact normalized long text reused by the author on another product or by another user on the same product. Near duplicates require different users, same product within 7 days, shared first or last 24 characters, unequal strings and token-set Jaccard at least 0.90. Reviewer cluster means two or more preceding peers on the current product who also reviewed a common earlier product alongside the author. Repeated sync means at least one peer shared two earlier products with the author. Use 24-hour proximity per product and a trailing 90-day search for previous collaborations."
+    },
+    "distribution_report": "doc/v2-risk-distribution.json",
+    "distribution_command": ".venv/Scripts/python v2_risk_report.py",
+    "decision_threshold": null,
+    "distribution_limits": "The Q4 2022 training diagnostic uses 90 days of warm-up. Three inputs were unavailable: mature vote observations, contextual rating mismatch, and title/body contradiction. Maximum attainable points with those inputs absent are 17 of 19 because of family caps. Model predictions must be joined by review_id with fold provenance before repeating calibration. Keep integer point counts alongside normalized scores. Do not transfer the V1 cutoff.",
+    "bias_audit": "Track fire rates and false positives by verified status, product popularity, activity, review length, rating, language and history coverage. Generic English phrases and majority-rating disagreement can penalize terse or dissenting reviews. Compare each family against removal on independent validation. A low score with missing evidence is inconclusive."
+  },
+  "scope": "Incremental redesign of the original DeBERTa and FT-Transformer system. Archived notebook outputs are historical context. The v2 and v4 suffixes in archived run names belong to V1.",
+  "evidence": [
+    "../TARIF/objectives.md",
+    "../TARIF/notes.txt",
+    "../TARIF/model.py",
+    "../TARIF/backup/preprocessing.ipynb",
+    "../TARIF/backup/eda.ipynb",
+    "../TARIF/backup/train_model.ipynb",
+    "../TARIF/backup/satisfaction_model_eval.ipynb",
+    "../TARIF/backup/rsk_model_eval.ipynb",
+    "../TARIF/backup/result_objective.ipynb",
+    "../TARIF/docs/reconstruction-and-release.md"
+  ],
+  "historical_context": {
+    "satisfaction": {
+      "reviews": 500000,
+      "five_star_share": 0.4,
+      "accuracy": 0.76804,
+      "macro_f1": 0.7014848121098914,
+      "middle_f1": 0.4931
+    },
+    "risk": {
+      "rows": 217385,
+      "reference": "Thresholded heuristic at 0.7",
+      "roc_auc": 0.9944,
+      "average_precision": 0.4165
+    },
+    "aggregation": "The archived joined analysis used observed ratings and rule scores. Its +0.004699 stars and 5.4583% mean risk measure different quantities.",
+    "limits": "Original weights and exact historical sample IDs are unavailable. Historical numbers cannot establish a causal gain from V2."
+  },
+  "execution_order": [
+    "Use the original Windows Spark reduced Parquet as shared input. Assign stable IDs, retain product partitions, deduplicate, freeze source hashes, dates and splits.",
+    "Run EDA on the development pool. Audit coverage, imbalance, duplicate rates and context length. Seal holdouts.",
+    "Prepare satisfaction pilot and full views in sequence. Validate schemas and label mappings.",
+    "After approval, fit satisfaction Stage A then initialize Stage B from the selected A weights. Produce cross-fitted training predictions for risk features.",
+    "Build risk pilot then full views from the full satisfaction source. Verify temporal cutoffs, label provenance, calibration cohorts and distinct counts. Stop for review.",
+    "After approval, train the single-stage FT-Transformer and restore the best validation checkpoint.",
+    "Run satisfaction evaluation, risk evaluation and consolidated results in that order on frozen artifacts. Publish only after separate approval."
+  ],
+  "data_contract": {
+    "storage": "Native Windows. Read ../TARIF/cache_views/windows_run/dataset_parquet_reduced. Publish isolated views under F:/TARIF2.0/cache_views/<run>. Keep V2 model outputs under F:/TARIF2.0/outputs.",
+    "identity": "Electronics review_id uses SHA-256 of the canonical user, product, variant, millisecond timestamp, rating, title and body tuple shared with the risk diagnostic. Record the source revision via file hashes. Use a domain namespace when expanding coverage.",
+    "splits": "Retain the original product split policy for Electronics using abs(Spark hash(concat('amazon2023_split_v1',parent_asin))) mod 10000. Use buckets 0â€“6999 train, 7000â€“8999 test, 9000â€“9999 validation. Audit product aliases and duplicate text across splits and domains. Quarantine collisions before sampling. Split validation by product for model selection and calibration.",
+    "time": "Set the Electronics snapshot to 2023-09-13 UTC for the 1095-day window. Store each domain snapshot before use. Reserve a separate latest-period cohort before fitting for prospective evaluation. Fit only on earlier events for this experiment. Exclude future metadata, feedback and events tied at the same timestamp from online features.",
+    "sampling": "10M total. Retain the union of 2–3 stars, products with 1–10 snapshot ratings, and reviews with fewer than five strictly earlier product reviews first. Within that union, rank one review per product before second reviews and use seeded hashing for ties. Fill the balance uniformly without replacement. Draw holdouts by seeded hash alone. Use a nested 1M training pilot. Track exposure and rating coverage, including unknown metadata. Snapshot rating count is a retrospective sampling field only.",
+    "labels": "Use integer 1â€“5 ratings as ordinal proxies. Quarantine invalid values including zero. Map 1 to low, 2â€“3 to middle and 4â€“5 to high. Track missing text, missing history, duplicate removals and exclusions by split. Preserve standalone 'no' as text.",
+    "reproducibility": "Record SHA-256 hashes of raw inputs, partition files, sampled IDs, fold assignments, code and tokenizer revision. Include environment, seed, configuration, thresholds, transforms and checkpoint hashes in each run manifest. Fingerprint token caches with membership, labels and preprocessing. Validate all joins by review_id."
+  },
+  "architecture": {
+    "satisfaction": {
+      "input": "Encode title and review body as a pair with microsoft/deberta-v3-small. Treat a missing title as empty. Exclude star rating and verification from the encoder. Use a 256-token body-only control and compare 384-token paired input with up to three overlapping windows, 64-token overlap and final-window retention. Pool window representations with learned normalized attention. Report truncated fraction and separate metrics for long texts.",
+      "ordinal_head": "Map pooled features to scalar z and four increasing thresholds via positive softplus increments. Compute q_k = sigmoid(z - threshold_k) for k=1..4. Derive p = [1-q1,q1-q2,q2-q3,q3-q4,q4]. Minimize mean binary cross-entropy against 1[rating>k]. Check monotonicity, nonnegative probabilities and row sums. Return p1, p2+p3, p4+p5 for legacy metrics, expected stars and entropy.",
+      "curriculum": "Stage A uses capped inverse-frequency sampling on training IDs only. Stage B starts from the best Stage A validation macro F1 and uses natural sampling. Compare unweighted and clipped class-weighted losses separately. Test focal loss and 180-day normalized recency in separate ablations. Never tune on the test set.",
+      "context": "Use calibrated text probabilities, entropy and expected-star discrepancy as risk inputs. Call these rating-derived signals. Evaluate a separate polarity or mixed-sentiment head only if independently annotated sentiment becomes available. Include negation, sarcasm, mixed aspects and implicit complaint slices.",
+      "calibration": "Fit a positive temperature on validation data reserved for calibration. Measure ordinal MAE, quadratic weighted kappa, three-class macro F1, middle precision/recall/F1, accuracy, classwise reliability and selective coverage.",
+      "auxiliary_plan": "Evaluate independently supervised sentiment, mixed polarity and aspect heads. Start with ordinal loss alone. With adequate annotation, test weights 0.55/0.20/0.15/0.10 respectively for ordinal/sentiment/mixed/aspect, masking missing targets. Test confidence and ambiguity attenuation of mismatch separately. Keep the 18-factor diagnostic unchanged until validated.",
+      "primary_endpoint": "Middle F1, precision and recall on naturally sampled holdouts. Aspirational F1 0.65. Evaluate 2-star and 3-star recall separately and stratify by exposure."
+    },
+    "risk": {
+      "inputs": "Feed categorical embeddings and scalar feature tokens to an FT-Transformer. Pool with a classification token and predict a scalar via sigmoid. Include verified status as a feature, prior user activity, product bursts over trailing 1/7/30 days, history availability, text uncertainty and rating discrepancy. Exclude raw rule scores, labels and future helpful votes. Treat missing history distinctly from zero.",
+      "cross_fitting": "Use product-grouped out-of-fold satisfaction predictions for risk training. Exclude each fold from encoder fitting and calibration. Use frozen Stage B for downstream validation/test. For prospective experiments use rolling-origin folds. Persist fold model IDs.",
+      "target": "Keep the V1 rule as a transparent comparator. Use separately sourced verified outcomes or blinded dual annotations with adjudication and an uncertain option. Define the endpoint and record label source. Human suspicion supports a suspicion endpoint only. Reserve independent reference labels for evaluation. Without them restrict reporting to proxy agreement and coverage.",
+      "weak_supervision": "Compare independently motivated labeling functions with abstention. Audit their overlap and dependence. Estimate reliability on training annotations only. Exclude direct label ingredients from the corresponding student experiment. Compare against rule-only and logistic baselines under the same evidence conditions.",
+      "optimization": "One record per distinct review. Use soft BCE for probabilistic proxy targets and BCE for binary reference targets. Compare capped weighting with natural sampling. Avoid replicated caches and a second balancing sampler. Select checkpoints by validation average precision when independent labels exist. Calibrate separately and choose an operating threshold from validation precision/recall and a stated review capacity.",
+      "transforms": "Fit medians, scale parameters and vocabularies on unique training records only. Serialize missingness flags, OOV IDs, constant-column handling and feature order. Use identical frozen transforms for validation, test and single-record inference.",
+      "outputs": "Return score, endpoint, calibration status, eligibility and uncertainty. Keep all five stars and neutral reviews eligible. If required features are unavailable, report abstention and retain satisfaction output. Never silently treat missing risk as zero."
+    },
+    "aggregation": {
+      "population": "One row per unique held-out review with observed rating, calibrated predicted star vector, risk output, split and model versions. Left join from the full cohort and disclose missingness. Keep duplicated training rows outside evaluation.",
+      "estimands": "Report observed average stars, predicted average stars and adjusted predicted stars separately. For eligible rows use s_i=sum(k*p_ik), w_i=1-risk_i, adjusted=sum(w_i*s_i)/sum(w_i). Compare to unweighted predicted stars on the same rows. Report observed-star reweighting separately as sensitivity analysis. With proxy risk label adjustments exploratory.",
+      "reporting": "Index = 25*(adjusted-1). Compute weighted bucket shares with sum(weights) as denominator. Report removed weight separately from share changes and star deltas. Include distinct products, review counts, coverage and effective sample size (sum w)^2/sum(w^2). Return unavailable for zero denominator. Compare with independent product outcomes where available."
+    }
+  },
+  "limitations": [
+    {
+      "id": 1,
+      "issue": "Circular risk supervision",
+      "change": "Separate labeling functions from model features and compare against the direct rule.",
+      "check": "Audit target lineage and run a feature exclusion ablation."
+    },
+    {
+      "id": 2,
+      "issue": "KPI bypasses models",
+      "change": "Use both saved model outputs in the primary KPI.",
+      "check": "Perturb each prediction stream separately and verify the KPI response."
+    },
+    {
+      "id": 3,
+      "issue": "Split-specific normalization",
+      "change": "Serialize train-fitted transforms.",
+      "check": "A record scored alone and within a batch must agree within numerical tolerance."
+    },
+    {
+      "id": 4,
+      "issue": "Oversampling duplicates",
+      "change": "Keep unique records and use one imbalance method per arm.",
+      "check": "Report multiplicity, effective sample size and exposure by band."
+    },
+    {
+      "id": 5,
+      "issue": "Rebalanced test prior",
+      "change": "Use natural test as primary and 40% five-star diagnostic separately.",
+      "check": "Report both distributions and calibration."
+    },
+    {
+      "id": 6,
+      "issue": "Excluded middle and neutral reviews",
+      "change": "Include all ratings and allow uncertainty.",
+      "check": "Report coverage and abstention for every rating and sentiment slice."
+    },
+    {
+      "id": 7,
+      "issue": "Temporal leakage",
+      "change": "Use strictly prior event histories and rolling time splits.",
+      "check": "Adding future events must leave past features identical."
+    },
+    {
+      "id": 8,
+      "issue": "Lost rating order",
+      "change": "Use five-level cumulative ordinal prediction.",
+      "check": "Compare ordinal MAE, middle F1 and extreme errors with softmax."
+    },
+    {
+      "id": 9,
+      "issue": "Keyword sentiment",
+      "change": "Use cross-fitted contextual predictions and a manually reviewed challenge set.",
+      "check": "Compare lexical and contextual disagreement errors."
+    },
+    {
+      "id": 10,
+      "issue": "Truncated complex reviews",
+      "change": "Use title and window pooling.",
+      "check": "Measure performance and cost by length and mixed sentiment."
+    },
+    {
+      "id": 11,
+      "issue": "Unused recency weights",
+      "change": "Explicitly compare disabled and fixed-date weighted loss.",
+      "check": "Verify that changing training weights changes loss on a fixture."
+    },
+    {
+      "id": 12,
+      "issue": "Inconsistent aggregation",
+      "change": "Use one keyed held-out cohort and shared formulas.",
+      "check": "Assert one-to-one joins and reconcile denominators across reports."
+    },
+    {
+      "id": 13,
+      "issue": "Reproducibility",
+      "change": "Freeze manifests, training artifacts, folds and versioned caches.",
+      "check": "Rebuild IDs twice and verify hashes. Reject stale artifacts."
+    },
+    {
+      "id": 14,
+      "issue": "No independent authenticity validation",
+      "change": "Collect independent evidence and report annotation agreement.",
+      "check": "Withhold authenticity claims until the endpoint has suitable independent ground truth."
+    },
+    {
+      "id": 15,
+      "issue": "Cross-domain transfer",
+      "change": "Train on Electronics first. Evaluate each of the other 32 named domains separately, plus Unknown when available.",
+      "check": "Report overlap exclusions, sample sizes, per-domain and equal-domain and review-weighted scores. Separate zero-shot and adapted results."
+    },
+    {
+      "id": 16,
+      "issue": "Verified purchase override",
+      "change": "Compare learned verification effect against the hard rule and a model omitting verification.",
+      "check": "Report false positives and false negatives by verification status on independent labels."
+    },
+    {
+      "id": 17,
+      "issue": "Row-order alignment",
+      "change": "Export review_id with predictions and use keyed joins.",
+      "check": "Shuffling prediction rows must preserve all subgroup metrics."
+    },
+    {
+      "id": 18,
+      "issue": "Uncertainty and novelty",
+      "change": "Use paired ablations, multiple seeds and product-level uncertainty.",
+      "check": "Report point estimates, seed dispersion and paired 95% product-bootstrap intervals."
+    }
+  ],
+  "experiment_plan": {
+    "design": "Proposed seeds 42, 43 and 44. Compare a three-class control on the new cohort with ordinal only, title/windows, imbalance and recency variants, then combine accepted changes. This control is a future experiment requiring approval. Use the archive as historical context only.",
+    "risk_sequence": "Rule, simple supervised comparator, behavior-only FT, contextual FT, then verified-flag and recency ablations. Evaluate on identical labeled review IDs. Report PR-AUC or average precision with definition, precision at review budget, recall, FPR, Brier, reliability curves and ROC-AUC.",
+    "decision": "Predeclare smallest useful gains, allowable regressions and review budget before training. Prioritize middle F1 with macro F1 and calibration safeguards. Require independent risk evidence for authenticity claims. Freeze choices before one final test evaluation.",
+    "delivery": "After separate authorization, export tokenizer, model configs, transforms, calibration and model cards. Test clean Windows reload and single/batch parity. Hugging Face publication and Project Dawn charts remain deferred."
+  },
+  "cache_plan": {
+    "snapshot_utc": "2023-09-13",
+    "window_days": 1095,
+    "seed": 42,
+    "targets": {
+      "train": 8000000,
+      "val": 1000000,
+      "test": 1000000
+    },
+    "pilot_train": 1000000,
+    "low_rating_count": 10,
+    "early_prior_count": 5,
+    "half_life_days": 180
+  }
+}

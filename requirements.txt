@@ -1,0 +1,13 @@
+duckdb==2.0.1
+pyarrow==26.0.1
+numpy==2.5.5
+pandas==3.1.2
+torch==2.11.0+cu128
+transformers==4.57.6
+datasets==4.4.2
+accelerate==1.16.0
+tab-transformer-pytorch==0.6.1
+scikit-learn==1.10.0
+sentencepiece==0.2.3
+protobuf==7.37.0
+ipykernel==7.4.0

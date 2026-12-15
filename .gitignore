@@ -1,0 +1,45 @@
+.venv/
+__pycache__/
+cache_views/
+outputs/
+spark_tmp/
+*.pyc
+.env
+
+# Local environments and tool caches
+.venv*/
+venv/
+env/
+.env.*
+.cache/
+.pytest_cache/
+.ipynb_checkpoints/
+*.pyd
+
+# Datasets, intermediate views and local databases
+data/
+dataset/
+datasets/
+backup_data/
+cache/
+caches/
+shards/
+*.parquet
+*.jsonl
+*.ndjson
+*.csv
+*.tsv
+*.arrow
+*.duckdb*
+*.sqlite*
+*.npy
+*.npz
+*.pkl
+*.gz
+*.zip
+
+# Training artifacts
+checkpoints/
+*.pt
+*.pth
+*.safetensors
